@@ -85,6 +85,7 @@ function scenarioInput(fc: CheckpointForecast, cp: Checkpoint, sc: Scenario): Sa
     logStrength,
     pFinish,
     stageScales: fc.stage_scales ?? null,
+    winTilt: fc.cars.some((c) => c.win_tilt != null) ? fc.cars.map((c) => c.win_tilt ?? 0) : null,
     samples: SAMPLES,
     seed: 20260,
   };
@@ -475,8 +476,9 @@ export function WhatIfLab({ events, initial }: { events: LabEvent[]; initial: st
             Win odds with the change in points from the published forecast; strips show every
             finishing position. A tenth per lap is converted with this field&apos;s own slope of
             strength on race pace; rain changes the retirement odds as fitted on past races; moving
-            the grid uses the fitted grid weight (C4 only). Swapping drivers between cars and the
-            championship impact are not modelled here yet.
+            the grid uses the fitted grid weight (C4 only). Before the weekend (C1) the winner
+            model&apos;s adjustment to each car&apos;s win odds is kept as published. Swapping
+            drivers between cars and the championship impact are not modelled here yet.
           </p>
         </section>
       </div>

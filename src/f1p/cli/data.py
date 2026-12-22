@@ -153,32 +153,39 @@ def weather(
 
 @app.command()
 def pace(
-    start: Annotated[int, typer.Option("--from", help="First season (2018+)")] = 2018,
+    start: Annotated[
+        int, typer.Option("--from", help="First season to rebuild from race feeds (2018+)")
+    ] = 2018,
     end: Annotated[int | None, typer.Option("--to", help="Last season (default: current)")] = None,
 ) -> None:
-    """Build clean-lap race pace from the F1 live-timing archive (2018+)."""
+    """Build clean-lap race pace: the F1 live-timing archive where served, and the Jolpica bulk
+    dump for every other race since 1996 (always filled in, whatever --from says)."""
     from datetime import UTC, datetime
 
     from f1p.lake import pipeline
 
     last = end or datetime.now(UTC).year
     rows = pipeline.update_race_pace(get_settings(), seasons=(start, last))
-    console.print(f"race_pace {start}-{last}: {rows:,} rows")
+    console.print(f"race_pace: {rows:,} rows ({start}-{last} rebuilt)")
 
 
 @app.command()
 def laps(
-    start: Annotated[int, typer.Option("--from", help="First season (2018+)")] = 2018,
+    start: Annotated[
+        int, typer.Option("--from", help="First season to rebuild from race feeds (2018+)")
+    ] = 2018,
     end: Annotated[int | None, typer.Option("--to", help="Last season (default: current)")] = None,
 ) -> None:
-    """Build the lap table (times, tyres, traffic, pit and SC flags) for every race 2018+."""
+    """Build the lap table (times, tyres, traffic, pit and SC flags). Races since 1996 come from
+    the Jolpica bulk dump in one download; --from picks which seasons are rebuilt from the
+    richer per-race feeds."""
     from datetime import UTC, datetime
 
     from f1p.lake import pipeline
 
     last = end or datetime.now(UTC).year
     rows = pipeline.update_laps(get_settings(), seasons=(start, last))
-    console.print(f"laps {start}-{last}: {rows:,} rows")
+    console.print(f"laps: {rows:,} rows ({start}-{last} rebuilt)")
 
 
 @app.command()

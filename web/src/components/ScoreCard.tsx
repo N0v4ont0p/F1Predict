@@ -3,6 +3,7 @@ import type { EventMart } from "@/lib/types";
 
 const NAMES: Record<string, string> = {
   world_v1: "f1predict",
+  world_v1_win: "f1predict",
   quali_v1: "f1predict",
   quali: "Qualifying order",
   grid: "Grid order",
@@ -55,9 +56,7 @@ export function ScoreCard({
             <tr
               key={`${r.cp}-${r.model}`}
               className={
-                r.model === "world_v1" || r.model === "quali_v1"
-                  ? "text-white"
-                  : "text-[var(--color-carbon-300)]"
+                NAMES[r.model] === "f1predict" ? "text-white" : "text-[var(--color-carbon-300)]"
               }
             >
               <td className="py-2 font-mono text-xs">{r.cp}</td>

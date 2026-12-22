@@ -96,7 +96,6 @@ def run(
     from f1p.eval import runner
 
     lo, hi = seasons
-    start = history_from if history_from is not None else lo - 8
     checkpoints = checkpoints or target_checkpoints(target)
     rows: list[dict[str, Any]] = []
     calibration: dict[tuple[str, str, int], tuple[list[np.ndarray], list[np.ndarray]]] = {}
@@ -107,6 +106,7 @@ def run(
         cps = runner.model_checkpoints(model, checkpoints, target)
         if not cps:
             continue  # the model forecasts none of the requested checkpoints
+        start = history_from if history_from is not None else lo - history_reach(model)
         with runner.WorkerPool(workers, tables, model, (start, hi), cps, target) as pool:
             prepared = runner.prepare(
                 tables,
@@ -140,6 +140,11 @@ def run(
     return EvalResult(per_event, cal, forecasts)
 
 
+def history_reach(model: object) -> int:
+    """Seasons of history a model needs: its own training window, and at least 8."""
+    return max(8, int(getattr(model, "training_seasons", 8)))
+
+
 class EventForecaster:
     """Forecasts any number of events (raced or not) at one checkpoint, as the harness would.
 
@@ -154,13 +159,15 @@ class EventForecaster:
         model: Forecaster,
         checkpoint: str,
         *,
-        history_seasons: int = 8,
+        history_seasons: int | None = None,
         target: str = "race",
     ) -> None:
         self.tables = tables
         self.model = model
         self.checkpoint = checkpoint
-        self.history_seasons = history_seasons
+        self.history_seasons = (
+            history_seasons if history_seasons is not None else history_reach(model)
+        )
         self.target = target
         self._history: dict[int, list[tuple[EventContext, Any, Any, datetime | None]]] = {}
 
@@ -206,7 +213,7 @@ def forecast_event(
     checkpoint: str,
     *,
     as_of: datetime | None = None,
-    history_seasons: int = 8,
+    history_seasons: int | None = None,
     target: str = "race",
 ) -> tuple[Forecast | None, EventContext]:
     """Forecast one event (raced or not) exactly as the harness would at ``as_of``."""

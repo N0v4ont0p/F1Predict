@@ -1,4 +1,7 @@
-"""Every race lap since 2018, with tyres and traffic (plan item 6, Phase 4b data).
+"""Every race lap, with tyres and traffic (plan item 6, Phase 4b data).
+
+Seasons before 2018 come whole from the Jolpica bulk dump (:mod:`f1p.lake.laps_bulk`); this
+module builds 2018 on race by race, where richer feeds exist.
 
 One row per car and completed lap of a Grand Prix:
 
@@ -12,8 +15,9 @@ One row per car and completed lap of a Grand Prix:
 
 The archive withholds its tyre feed for most seasons (401); from 2023 the stints then come from
 OpenF1. Where the archive does not serve a race at all (all of 2022, a few others), laps come
-from Jolpica (times and positions), with OpenF1 stints where available and otherwise stints
-from the pit-stop list, no compounds and tyre age counted from the stint start.
+from the same bulk dump (or, for the last two weeks, Jolpica's API): times and positions, with
+OpenF1 stints where available and otherwise stints from the pit-stop list, no compounds and
+tyre age counted from the stint start.
 """
 
 from __future__ import annotations
@@ -230,6 +234,26 @@ def jolpica_lap_rows(
     )
 
 
+def with_tyres(laps: pl.DataFrame, lap_tyres: dict[str, list[openf1.Stint]] | None) -> pl.DataFrame:
+    """One race's dump laps with OpenF1's stint, compound and tyre age where it has them."""
+    if not lap_tyres:
+        return laps
+    rows = []
+    for car, lap in laps.select("car_number", "lap").iter_rows():
+        t = openf1.tyre_on_lap(lap_tyres[car], lap) if car in lap_tyres else None
+        rows.append((None, None, None) if t is None else (t[0] + 1, t[1], t[2]))
+    new = pl.DataFrame(rows, schema={"s": pl.Int32, "c": pl.String, "a": pl.Int32}, orient="row")
+    return (
+        laps.hstack(new)
+        .with_columns(
+            pl.coalesce("s", "stint").alias("stint"),
+            pl.coalesce("c", "compound").alias("compound"),
+            pl.coalesce("a", "tyre_age").alias("tyre_age"),
+        )
+        .drop("s", "c", "a")
+    )
+
+
 def _openf1_keys(http: HttpClient, season: int) -> dict[Any, int]:
     if season < openf1.FIRST_SEASON:
         return {}
@@ -247,8 +271,11 @@ def build(
     *,
     seasons: tuple[int, int],
     jolpica_fallback: bool = True,
+    bulk: pl.DataFrame | None = None,
 ) -> pl.DataFrame:
-    """``laps`` for every raced Grand Prix in ``seasons`` (2018+)."""
+    """``laps`` for every raced Grand Prix in ``seasons`` (2018+). ``bulk``
+    (:func:`f1p.lake.laps_bulk.build`: the dump's laps) stands in for a race the archive does
+    not serve; the Jolpica API is asked only for races missing from both."""
     lo, hi = max(seasons[0], livetiming.FIRST_SEASON), seasons[1]
     events = tables["events"].filter(pl.col("season").is_between(lo, hi))
     results = tables["results"].filter(pl.col("session") == "race")
@@ -272,6 +299,11 @@ def build(
                     source = "livetiming"
                 except FetchError as exc:
                     log.warning("live timing for %s unavailable: %s", event_id, exc)
+            if not rows and bulk is not None:
+                stored = bulk.filter(pl.col("event_id") == event_id)
+                if stored.height:
+                    frames.append(with_tyres(stored, _openf1_tyres(http, key)))
+                    continue
             if not rows and jolpica_fallback:
                 try:
                     rows = jolpica_lap_rows(http, season, ev["round"], key)

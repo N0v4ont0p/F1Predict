@@ -5,7 +5,9 @@
 //     classified cars still unplaced, with rates exp(stageScales[k] * logStrength);
 //   - the remaining classified cars follow by plain Plackett-Luce (Gumbel-max) and the
 //     retirements fill the slots behind them;
-//   - P(win) is Rao-Blackwellised: the exact PL win probability given each sampled finisher set.
+//   - P(win) is Rao-Blackwellised: the exact PL win probability given each sampled finisher set;
+//   - when another model set P(win) (winTilt, before the weekend), P(win) is tilted by it and the
+//     sampled orders are reweighted to match: the order behind the winner is unchanged.
 // No imports: this module also runs under `node --experimental-strip-types` for the
 // cross-language check (scripts/check-sampler.ts).
 
@@ -13,6 +15,8 @@ export interface SampleInput {
   logStrength: number[];
   pFinish: number[];
   stageScales: number[] | null;
+  /** log(published P(win) / this sampler's own P(win)) per car; null = no winner model. */
+  winTilt?: number[] | null;
   samples: number;
   seed: number;
 }
@@ -60,6 +64,8 @@ export function sample(input: SampleInput): SampleOutput {
   const finished = new Uint8Array(n);
   const avail = new Uint8Array(n);
   const order = new Int32Array(n);
+  const tilt = input.winTilt ?? null;
+  const orders = tilt ? new Int32Array(samples * n) : null; // kept to reweight at the end
 
   for (let s = 0; s < samples; s++) {
     let tot = 0;
@@ -95,15 +101,58 @@ export function sample(input: SampleInput): SampleOutput {
     }
     for (let i = 0; i < n; i++) order[i] = i;
     order.sort((a, b) => (key[b] ?? 0) - (key[a] ?? 0));
+    orders?.set(order, s * n);
     for (let p = 0; p < n; p++) {
       const row = counts[order[p] as number] as Float64Array;
       row[p] = (row[p] ?? 0) + 1;
     }
   }
   const winTotal = winAcc.reduce((a, b) => a + b, 0) || 1;
+  const pWin = Array.from(winAcc, (w) => w / winTotal);
+  const pFinishOut = Array.from(finAcc, (f) => f / samples);
+  if (tilt && orders) {
+    const tilted = pWin.map((p, i) => p * Math.exp(tilt[i] ?? 0));
+    const total = tilted.reduce((a, b) => a + b, 0) || 1;
+    const win = tilted.map((p) => p / total);
+    return { positionProbs: reweighted(orders, win), pWin: win, pFinish: pFinishOut };
+  }
   return {
     positionProbs: counts.map((row) => Array.from(row, (c) => c / samples)),
-    pWin: Array.from(winAcc, (w) => w / winTotal),
-    pFinish: Array.from(finAcc, (f) => f / samples),
+    pWin,
+    pFinish: pFinishOut,
   };
+}
+
+/** Position probabilities with the sampled orders (samples x n, best first) weighted so that
+ * P(P1) is exactly `win`. A car that never won a sample gets its share by moving it to the
+ * front of all of them. Port of f1p.eval.forecast.reweighted_position_matrix. */
+function reweighted(orders: Int32Array, win: number[]): number[][] {
+  const n = win.length;
+  const samples = orders.length / n;
+  const wins = new Float64Array(n);
+  for (let o = 0; o < orders.length; o += n) {
+    const w = orders[o] as number;
+    wins[w] = (wins[w] ?? 0) + 1;
+  }
+  const out = Array.from({ length: n }, () => new Float64Array(n));
+  const add = (car: number, place: number, weight: number) => {
+    const row = out[car] as Float64Array;
+    row[place] = (row[place] ?? 0) + weight;
+  };
+  const unseen = win.flatMap((p, i) => (p > 0 && !wins[i] ? [i] : []));
+  for (let o = 0; o < orders.length; o += n) {
+    const first = orders[o] as number;
+    const weight = (win[first] ?? 0) / (wins[first] ?? 1);
+    for (let p = 0; p < n; p++) add(orders[o + p] as number, p, weight);
+    for (const i of unseen) {
+      const share = (win[i] ?? 0) / samples;
+      add(i, 0, share);
+      let place = 1;
+      for (let p = 0; p < n; p++) {
+        const car = orders[o + p] as number;
+        if (car !== i) add(car, place++, share);
+      }
+    }
+  }
+  return out.map((row) => Array.from(row));
 }

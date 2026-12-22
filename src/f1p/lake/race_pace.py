@@ -253,9 +253,11 @@ def build(
     *,
     seasons: tuple[int, int],
     jolpica_fallback: bool = True,
+    bulk: pl.DataFrame | None = None,
 ) -> pl.DataFrame:
-    """``race_pace`` for every raced event in ``seasons``: live timing where served, Jolpica
-    (if ``jolpica_fallback``) where not."""
+    """``race_pace`` for every raced event in ``seasons`` (2018+): live timing where served,
+    then ``bulk`` (:func:`f1p.lake.laps_bulk.race_pace` of the dump), then the Jolpica API (if
+    ``jolpica_fallback``)."""
     lo, hi = max(seasons[0], livetiming.FIRST_SEASON), seasons[1]
     events = tables["events"].filter(pl.col("season").is_between(lo, hi))
     results = tables["results"].filter(pl.col("session") == "race")
@@ -275,6 +277,11 @@ def build(
                     pace, source = livetiming_pace(http, raw_dir, refs[event_id]), "livetiming"
                 except FetchError as exc:
                     log.warning("live timing for %s unavailable: %s", event_id, exc)
+            if (pace is None or pace.is_empty()) and bulk is not None:
+                stored = bulk.filter(pl.col("event_id") == event_id)
+                if stored.height:
+                    frames.append(stored)
+                    continue
             if (pace is None or pace.is_empty()) and jolpica_fallback:
                 try:
                     pace, source = jolpica_pace(http, season, ev["round"]), "jolpica"

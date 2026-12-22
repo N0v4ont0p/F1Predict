@@ -21,7 +21,7 @@ use every compute unit of an Apple M6.
 | `f1p.core.ids` | Canonical ids, `EventKey` (`2026-R05`), `SessionKey` (`2026-R05/quali`) |
 | `f1p.core.config` | Typed settings (`F1P_*` env vars), including the 24 GB unified-memory budget |
 | `f1p.sources` | Polite HTTP (per-host rate limits, `Retry-After`, immutable raw cache) and the F1DB release connector |
-| `f1p.lake` | DuckLake lake: 18 curated tables (1950 → today) with `observed_at`, snapshots and time travel, six data-quality gates, plus race pace, every race lap (2018+) and circuit geometry |
+| `f1p.lake` | DuckLake lake: 18 curated tables (1950 → today) with `observed_at`, snapshots and time travel, six data-quality gates, plus race pace, every race lap (1996+) and circuit geometry |
 | `f1p.eval` | Rolling-origin harness: contexts cut at each checkpoint's `as_of`, proper scores, calibration, paired bootstrap, baselines |
 | `f1p.models` | World model v1 (Gaussian-filtered Plackett–Luce ratings, cause-specific reliability, a linear combiner with stage-wise temperatures), the lap-level pace model, `quali_v1`, the season simulator with as-of projections, the lap-by-lap race simulator, LightGBM/CatBoost challengers and stacking |
 | `f1p.silicon` | Apple-silicon runtime: CPU clusters / GPU / Neural Engine discovery, QoS lanes, unified-memory ledger, MLX race sampler |
@@ -63,27 +63,44 @@ temperature allows, and fitting that curve was the largest single gain. The comb
 temperature curve and the P(finish) calibration are refitted each season on earlier seasons
 only, and every input is filtered to what was public at the checkpoint.
 
-Rolling-origin backtest, 2014–2026 (269 races; filter hyperparameters fitted on races ≤ 2013 only):
+Before the weekend a second, small model sets P(win): a conditional logit trained only on who
+won (`world_v1_win`, 16 seasons, six inputs). `world_v1` still sets the order behind the winner,
+and the simulated orders are reweighted so that every number agrees. It improves the odds, not
+the pick: its favourite wins no more often.
+
+Rolling-origin backtest, 2014–2026 (275 races). Bold marks the published model:
 
 | Checkpoint | Model | Winner log-loss | Podium Brier | Points Brier | Finisher log-lik / car | ECE top-3 |
 |---|---|---|---|---|---|---|
-| C1 | **world_v1** | **1.537** | **0.077** | **0.170** | **−1.597** | **0.018** |
-| C1 | world_v1 with the earlier EWMA pace | 1.556 | 0.078 | 0.171 | −1.599 | 0.018 |
-| C1 | world_v1 without lap pace | 1.584 | 0.079 | 0.172 | −1.606 | 0.023 |
-| C1 | world_v1, one temperature | 1.771 | 0.080 | 0.170 | −1.668 | 0.046 |
-| C1 | standings baseline | 2.069 | 0.089 | 0.175 | −1.721 | 0.071 |
-| C4 | **world_v1** | **1.229** | **0.064** | 0.158 | −1.520 | **0.019** |
-| C4 | world_v1 with the earlier EWMA pace | 1.231 | 0.065 | 0.158 | **−1.520** | 0.019 |
-| C4 | world_v1 without lap pace | 1.240 | 0.065 | 0.158 | −1.522 | 0.020 |
-| C4 | world_v1, one temperature | 1.377 | 0.066 | **0.156** | −1.582 | 0.037 |
-| C4 | qualifying baseline | 1.930 | 0.082 | 0.163 | −1.658 | 0.079 |
-| — | uniform | 3.015 | 0.126 | 0.249 | −1.979 | — |
+| C1 | **world_v1_win** | **1.498** | **0.074** | **0.166** | **−1.570** | **0.011** |
+| C1 | world_v1 | 1.538 | 0.074 | 0.166 | −1.570 | 0.009 |
+| C1 | world_v1 with the earlier EWMA pace | 1.536 | 0.077 | 0.168 | −1.583 | 0.015 |
+| C1 | world_v1 without lap pace | 1.592 | 0.079 | 0.170 | −1.606 | 0.022 |
+| C1 | world_v1, one temperature | 1.810 | 0.079 | 0.167 | −1.647 | 0.053 |
+| C1 | standings baseline | 2.071 | 0.089 | 0.174 | −1.718 | 0.070 |
+| C4 | **world_v1** | **1.244** | **0.063** | **0.156** | **−1.505** | **0.011** |
+| C4 | world_v1 with the earlier EWMA pace | 1.219 | 0.065 | 0.156 | −1.511 | 0.017 |
+| C4 | world_v1 without lap pace | 1.243 | 0.065 | 0.157 | −1.523 | 0.019 |
+| C4 | world_v1, one temperature | 1.411 | 0.066 | 0.154 | −1.572 | 0.038 |
+| C4 | qualifying baseline | 1.932 | 0.082 | 0.162 | −1.659 | 0.078 |
+| — | uniform | 3.017 | 0.125 | 0.249 | −1.981 | — |
 
-**Lap pace.** Every Grand Prix lap since 2018 is in the lake (`laps`, 205k rows): lap time,
+How to read it:
+
+- `world_v1`'s filter hyperparameters were fitted on races up to 2013. The winner model's design
+  was chosen on 2006–2021, so part of its gain here is optimistic. On the 2024–2026 holdout,
+  scored once, the gain was −0.019 (−0.070 to +0.033): right direction, not significant alone.
+  See [`docs/plan/WINNER_HEAD_PLAN.md`](docs/plan/WINNER_HEAD_PLAN.md).
+- The lap history from 1996 improved the full order at both checkpoints. At C4 winner log-loss
+  went the other way, by +0.016 (−0.019 to +0.053) on 2014–2023, which is not significant.
+
+**Lap pace.** Every Grand Prix lap since 1996 is in the lake (`laps`, 640k rows): lap time,
 running position, interval to the car ahead, stint, compound and tyre age, pit and
-safety-car flags. Live timing supplies the laps; its tyre feed is withheld for most
-seasons, so compounds come from OpenF1 for 2023 onwards. 2022 and a few races the archive
-does not serve come from Jolpica (on races both cover, the two agree to r = 0.9999).
+safety-car flags. The history comes from Jolpica's bulk database dump in one ~15 MB
+download (free, no key, non-commercial use, 14 days behind). From 2018 live timing supplies
+the laps where it is served (on races both cover, the two agree to r = 0.9999), and
+compounds come from OpenF1 for 2023 onwards.
+The pace model reads all of it; the simulators learn from 2018 on.
 
 The **lap model** explains every clean lap of the last 24 races public at the checkpoint:
 
@@ -100,9 +117,10 @@ race. Each car's expected pace at the next race is the `lap_pace` input of `worl
 - Held out (2019–2026, 168 races), it predicts each car's race-pace deficit better than the
   earlier exponentially weighted clean-lap deficit: RMSE 0.645 vs 0.685 pp (Δ −0.040,
   95% CI −0.056 to −0.023). A driver's recent median does worse (0.715).
-- In the combiner it improves C1 winner log-loss by 0.029 over 2019–2026 (CI −0.055 to
-  −0.006) and by 0.019 over the whole 2014–2026 window (CI −0.036 to −0.005), with a better
-  podium Brier score (significant); C4 is unchanged. It replaced the EWMA signal.
+- When it was adopted, with laps from 2018, it improved C1 winner log-loss by 0.029 over
+  2019–2026 (CI −0.055 to −0.006) and by 0.019 over the whole 2014–2026 window (CI −0.036
+  to −0.005), with a better podium Brier score (significant); C4 is unchanged. It replaced
+  the EWMA signal.
 
 **Weather.** These results used Open-Meteo weather (the default sources are now station and
 track data; see *Weather sources* below):
@@ -272,8 +290,8 @@ uv run f1p points 2021 --distance 0.03   # 2021 Belgian GP: half points
 uv run f1p data update                   # build the lake (≈30 s)
 uv run f1p data show results --event 2026-R17 --session race
 uv run f1p data weather --from 2000             # race weather (≈20 min, cached)
-uv run f1p data pace --from 2018                # clean-lap race pace (≈20 min, cached)
-uv run f1p data laps --from 2018                # every race lap with tyres (≈10 min, cached)
+uv run f1p data pace --from 2018                # clean-lap race pace, 1996 on (cached)
+uv run f1p data laps --from 2018                # every race lap, 1996 on (≈5 min, cached)
 uv run f1p data circuits                        # circuit geometry for the 3D pages
 just refresh                                    # after a race weekend: data → publish → site
 ```
@@ -316,7 +334,7 @@ throttling. A failed step stops its pipeline.
 |---|---|
 | 0 | Reset and foundation ✅ |
 | 0.5 | M6 silicon runtime ✅: device discovery, QoS lanes, memory ledger, MLX GPU sampler, `f1p silicon bench` (sustained M6 baselines to record) |
-| 1 | Data platform: F1DB → DuckLake ✅; weather (Meteostat stations + F1 track feed + Open-Meteo forecasts) ✅; live-timing lap pace 2018+ ✅ (`f1p data pace`) |
+| 1 | Data platform: F1DB → DuckLake ✅; weather (Meteostat stations + F1 track feed + Open-Meteo forecasts) ✅; lap pace 1996+ ✅ (`f1p data pace`) |
 | 2 | Evaluation harness and baselines ✅ |
 | 3 | World model v1 (results era): ratings, reliability, combiner, live forecasts ✅ |
 | 4–7 | Lap-level pace model ✅, qualifying (C2) ✅, championship as-of ✅, lap-by-lap simulator ✅, challengers + stacking ✅ |
@@ -327,5 +345,5 @@ throttling. A failed step stops its pipeline.
 
 ## Licence
 
-MIT. Data sources carry their own terms (see plan §17); F1DB data is CC BY 4.0 — *Data from F1DB (https://github.com/f1db/f1db)*. Not affiliated with Formula 1, the FIA or
+MIT. Data sources carry their own terms (see plan §17); F1DB data is CC BY 4.0 — *Data from F1DB (https://github.com/f1db/f1db)*; lap times are from the Jolpica-F1 database dump (https://github.com/jolpica/jolpica-f1), for non-commercial use. Not affiliated with Formula 1, the FIA or
 any team.

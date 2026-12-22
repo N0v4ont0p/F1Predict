@@ -20,6 +20,7 @@ import numpy as np
 from f1p.eval.baselines import InRacePL, InRaceSignal
 from f1p.eval.context import EventContext
 from f1p.eval.in_race import race_state
+from f1p.models.lap_model import detailed_laps
 from f1p.models.race_sim import circuit_profile
 
 
@@ -38,7 +39,7 @@ def pit_cycle(ctx: EventContext) -> InRaceSignal | None:
     st = race_state(ctx)
     if not st.running.any():
         return None
-    prof = circuit_profile(ctx.known("laps"), ctx.tables["events"], ctx.circuit_id)
+    prof = circuit_profile(detailed_laps(ctx.known("laps")), ctx.tables["events"], ctx.circuit_id)
     gap = st.gap_s.copy()
     timed = st.running & np.isfinite(gap)
     if not timed.any():

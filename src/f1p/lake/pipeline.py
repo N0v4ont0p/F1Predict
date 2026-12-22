@@ -19,6 +19,7 @@ from f1p.lake.quality import GateResult, QualityError, run_gates
 from f1p.lake.store import Lake, Snapshot
 from f1p.sources import f1db
 from f1p.sources.http import HttpClient
+from f1p.sources.jolpica_dump import ATTRIBUTION
 
 log = get_logger("lake.pipeline")
 
@@ -204,6 +205,30 @@ def _merge_seasons(
     )
 
 
+def _bulk_laps(client: HttpClient, raw: Path, tables: dict[str, pl.DataFrame]) -> pl.DataFrame:
+    """Every race lap in the Jolpica dump (1996+); empty when it cannot be downloaded."""
+    from f1p.lake import laps_bulk
+    from f1p.lake import schema as S
+    from f1p.sources import jolpica_dump
+
+    path = jolpica_dump.fetch(client, raw)
+    if path is None:
+        return S.conform(pl.DataFrame(schema=S.LAPS.columns), S.LAPS)
+    df = laps_bulk.build(jolpica_dump.race_laps(path), tables)
+    log.info("Jolpica dump: %s laps from %s races", f"{df.height:,}", df["event_id"].n_unique())
+    return df
+
+
+def _fill(df: pl.DataFrame, bulk: pl.DataFrame) -> pl.DataFrame:
+    """``df`` plus the dump's rows for every race it lacks — so the whole history is there
+    whichever seasons were asked for."""
+    missing = bulk.join(df.select("event_id").unique(), on="event_id", how="anti")
+    if missing.is_empty():
+        return df
+    out = pl.concat([df, missing.select(df.columns)], how="vertical_relaxed")
+    return out.sort("event_id", *[c for c in ("driver_id", "lap") if c in df.columns])
+
+
 def update_race_pace(
     settings: Settings,
     *,
@@ -211,25 +236,27 @@ def update_race_pace(
     http: HttpClient | None = None,
 ) -> int:
     """Build ``race_pace`` from the live-timing archive and commit it as one snapshot."""
-    from f1p.lake import race_pace
+    from f1p.lake import laps_bulk, race_pace
 
     with lake_for(settings, read_only=True) as lake:
         if not lake.exists:
             raise FileNotFoundError("the lake is empty — run `f1p data update` first")
-        tables = lake.read_all(["events", "results"])
+        tables = lake.read_all(["events", "results", "pit_stops"])
     own = http is None
     client = http or HttpClient(cache_dir=raw_dir(settings) / "http")
     try:
-        df = race_pace.build(client, raw_dir(settings), tables, seasons=seasons)
+        bulk = laps_bulk.race_pace(_bulk_laps(client, raw_dir(settings), tables))
+        df = race_pace.build(client, raw_dir(settings), tables, seasons=seasons, bulk=bulk)
     finally:
         if own:
             client.close()
     with lake_for(settings) as lake:
-        df = _merge_seasons(lake, "race_pace", df, tables["events"], seasons)
+        df = _fill(_merge_seasons(lake, "race_pace", df, tables["events"], seasons), bulk)
         lake.commit(
             {"race_pace": df},
             {
                 "source": "livetiming+jolpica",
+                "attribution": ATTRIBUTION,
                 "version": f"{seasons[0]}-{seasons[1]}",
                 "rows": df.height,
                 "events": df["event_id"].n_unique(),
@@ -250,20 +277,22 @@ def update_laps(
     with lake_for(settings, read_only=True) as lake:
         if not lake.exists:
             raise FileNotFoundError("the lake is empty — run `f1p data update` first")
-        tables = lake.read_all(["events", "results"])
+        tables = lake.read_all(["events", "results", "pit_stops"])
     own = http is None
     client = http or HttpClient(cache_dir=raw_dir(settings) / "http")
     try:
-        df = laps.build(client, raw_dir(settings), tables, seasons=seasons)
+        bulk = _bulk_laps(client, raw_dir(settings), tables)
+        df = laps.build(client, raw_dir(settings), tables, seasons=seasons, bulk=bulk)
     finally:
         if own:
             client.close()
     with lake_for(settings) as lake:
-        df = _merge_seasons(lake, "laps", df, tables["events"], seasons)
+        df = _fill(_merge_seasons(lake, "laps", df, tables["events"], seasons), bulk)
         lake.commit(
             {"laps": df},
             {
                 "source": "livetiming+jolpica",
+                "attribution": ATTRIBUTION,
                 "version": f"{seasons[0]}-{seasons[1]}",
                 "rows": df.height,
                 "events": df["event_id"].n_unique(),

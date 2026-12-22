@@ -25,6 +25,8 @@ export interface Car {
   position_probs: number[];
   why?: Record<string, number>;
   log_strength?: number | null;
+  /** log(published P(win) / the order model's own): set when the winner model sets P(win). */
+  win_tilt?: number | null;
   grid_rank?: number | null;
   // qualifying forecasts only
   p_front_row?: number;
@@ -161,6 +163,8 @@ export interface Comparison {
 
 export interface ModelMart extends Stamp {
   model: string;
+  /** The model published at each checkpoint. */
+  published?: Partial<Record<Checkpoint, string>>;
   seasons: [number, number];
   leaderboard: ({
     model: string;
