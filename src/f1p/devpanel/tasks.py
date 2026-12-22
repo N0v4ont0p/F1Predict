@@ -80,7 +80,7 @@ TASKS: tuple[Task, ...] = (
         "data-all",
         "Setup",
         "Download all data",
-        "F1DB, race weather from 2000, live-timing pace and laps from 2018, circuits",
+        "F1DB, race weather from 2000, every race lap and race pace from 1996, circuits",
         _data("2000", "2018"),
         critical=True,
         hours=1.0,

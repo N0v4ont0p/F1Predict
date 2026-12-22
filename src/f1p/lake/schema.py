@@ -401,7 +401,7 @@ RACE_PACE = TableSpec(
     },
     ("event_id", "driver_id"),
     ("clean_laps", "median_lap_ms", "pace_deficit_pct", "source", "observed_at"),
-    "Clean-lap race pace per car (2018+): median lap and % deficit to the fastest. Source is "
+    "Clean-lap race pace per car (1996+): median lap and % deficit to the fastest. Source is "
     "'livetiming' (F1 archive) or 'jolpica' (fallback where the archive is not served).",
 )
 
@@ -427,7 +427,7 @@ LAPS = TableSpec(
     },
     ("event_id", "driver_id", "lap"),
     ("lap_ms", "stint", "in_lap", "out_lap", "neutral", "clean", "source", "observed_at"),
-    "Every Grand Prix lap (2018+): time, running position, interval to the car ahead, stint, "
+    "Every Grand Prix lap (1996+): time, running position, interval to the car ahead, stint, "
     "compound and tyre age (live timing; Jolpica fallback without compounds), pit and "
     "neutralisation flags, and whether the lap is clean for pace modelling.",
 )

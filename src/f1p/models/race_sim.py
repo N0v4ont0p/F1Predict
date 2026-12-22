@@ -46,7 +46,7 @@ from numpy.typing import NDArray
 from f1p.eval.baselines import History, grid_ranks
 from f1p.eval.context import EventContext
 from f1p.eval.forecast import Forecast, position_matrix, sample_orders, stable_seed
-from f1p.models.lap_model import LapModelCache, car_pace
+from f1p.models.lap_model import LapModelCache, car_pace, detailed_laps
 
 FloatArray = NDArray[np.float64]
 IntArray = NDArray[np.intp]
@@ -384,7 +384,7 @@ class RaceSim:
             if ranks is not None:
                 grid = np.argsort(np.argsort(ranks, kind="stable"), kind="stable").astype(float)
         p_finish = self._world_model().raw_p_finish(ctx)
-        known = ctx.known("laps")
+        known = detailed_laps(ctx.known("laps"))
         profile = circuit_profile(known, ctx.tables["events"], ctx.circuit_id)
         deg = fitted.degradation("MEDIUM")
         fuel = fitted.value("fuel")

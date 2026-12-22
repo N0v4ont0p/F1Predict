@@ -28,7 +28,7 @@ from f1p.eval.context import EventContext
 from f1p.eval.forecast import Forecast, position_matrix, stable_seed
 from f1p.models import sim_fit as sf
 from f1p.models import sim_v2 as sv
-from f1p.models.lap_model import LapModelCache, car_pace
+from f1p.models.lap_model import LapModelCache, car_pace, detailed_laps
 from f1p.models.race_sim import RaceSim, circuit_profile, implied_log_strength
 
 
@@ -94,7 +94,7 @@ class RaceSimV2:
     def sub_models(self, ctx: EventContext) -> sv.SubModels | None:
         if ctx.season not in self._models:
             ev = ctx.tables["events"].select("event_id", "season")
-            laps = ctx.tables["laps"].join(ev, on="event_id")
+            laps = detailed_laps(ctx.tables["laps"]).join(ev, on="event_id")
             laps = laps.filter(pl.col("season") < ctx.season).drop("season")
             if laps.height < 5_000:
                 return None
@@ -127,7 +127,7 @@ class RaceSimV2:
             ranks = grid_ranks(ctx)
             if ranks is not None:
                 grid = np.argsort(np.argsort(ranks, kind="stable"), kind="stable")
-        known = ctx.known("laps")
+        known = detailed_laps(ctx.known("laps"))
         profile = circuit_profile(known, ctx.tables["events"], ctx.circuit_id)
         posterior, order = None, None
         store = self._lap_store()

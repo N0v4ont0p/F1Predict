@@ -50,6 +50,7 @@ def _tables() -> dict[str, Any]:
 def _races(split: str, every: int, sims: int) -> tuple[Any, list[Any], dict[str, Any]]:
     from f1p.eval import splits
     from f1p.models import sim_calibrate as sc
+    from f1p.models.lap_model import detailed_laps
     from f1p.models.race_sim_v2 import RaceSimV2, load_knobs
 
     if split not in splits.SPLITS:
@@ -57,7 +58,7 @@ def _races(split: str, every: int, sims: int) -> tuple[Any, list[Any], dict[str,
         raise typer.Exit(code=1)
     lo, hi = splits.SPLITS[split]  # type: ignore[index]
     tables = _tables()
-    with_laps = set(tables["laps"]["event_id"].unique().to_list())
+    with_laps = set(detailed_laps(tables["laps"])["event_id"].unique().to_list())
     events = (
         tables["events"]
         .filter(pl.col("season").is_between(lo, hi) & pl.col("event_id").is_in(list(with_laps)))

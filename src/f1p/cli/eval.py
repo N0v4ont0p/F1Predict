@@ -77,7 +77,8 @@ def run(
     start: Annotated[int, typer.Option("--from", help="First evaluated season")] = 2014,
     end: Annotated[int, typer.Option("--to", help="Last evaluated season")] = 2026,
     history: Annotated[
-        int | None, typer.Option(help="First season of history (default: from - 8)")
+        int | None,
+        typer.Option(help="First season of history (default: each model's training window)"),
     ] = None,
     checkpoints: Annotated[
         str | None,

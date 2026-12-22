@@ -26,6 +26,7 @@ from f1p.eval.baselines import History, grid_ranks
 from f1p.eval.context import IN_RACE, EventContext, Tables, build_contexts, is_in_race
 from f1p.eval.forecast import Forecast
 from f1p.models import lapseq as lq
+from f1p.models.lap_model import detailed_laps
 from f1p.models.lapseq_data import RaceSeq, Tokens, real_race, recent_pace, simulated_races
 from f1p.models.lapseq_data import tokens as to_tokens
 
@@ -107,7 +108,7 @@ def training_contexts(tables: Tables, season: int, seasons: int) -> list[EventCo
     """C4 contexts of the races with lap timing in the ``seasons`` before ``season``."""
     if "laps" not in tables:
         return []
-    timed = set(tables["laps"]["event_id"].unique().to_list())
+    timed = set(detailed_laps(tables["laps"])["event_id"].unique().to_list())
     ctxs = build_contexts(tables, seasons=(season - seasons, season - 1), checkpoints=("C4",))
     return [c for c, _, _ in ctxs if c.event_id in timed]
 

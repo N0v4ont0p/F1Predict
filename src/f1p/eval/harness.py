@@ -96,7 +96,6 @@ def run(
     from f1p.eval import runner
 
     lo, hi = seasons
-    start = history_from if history_from is not None else lo - 8
     checkpoints = checkpoints or target_checkpoints(target)
     rows: list[dict[str, Any]] = []
     calibration: dict[tuple[str, str, int], tuple[list[np.ndarray], list[np.ndarray]]] = {}
@@ -107,6 +106,9 @@ def run(
         cps = runner.model_checkpoints(model, checkpoints, target)
         if not cps:
             continue  # the model forecasts none of the requested checkpoints
+        # enough history for the model's own training window
+        reach = max(8, int(getattr(model, "training_seasons", 8)))
+        start = history_from if history_from is not None else lo - reach
         with runner.WorkerPool(workers, tables, model, (start, hi), cps, target) as pool:
             prepared = runner.prepare(
                 tables,

@@ -51,6 +51,16 @@ COMPOUNDS = ("SOFT", "MEDIUM", "HARD", "INTERMEDIATE", "WET", "UNKNOWN")
 TRAFFIC_GAP = 1.0  # s: following this closely costs (dirty air) or gains (DRS) time
 
 
+DETAIL_FROM = 2018  # the first season the simulators and sequence models learn from
+
+
+def detailed_laps(laps: pl.DataFrame) -> pl.DataFrame:
+    """Laps of ``DETAIL_FROM`` on. The lake goes back to 1996, which the pace model uses; what
+    is learned about *racing* (stops, overtaking, safety cars) comes from the modern era
+    only — refuelling, tyre wars and other rules make older races a different game."""
+    return laps.filter(pl.col("event_id").str.slice(0, 4).cast(pl.Int32) >= DETAIL_FROM)
+
+
 @dataclass(frozen=True, slots=True)
 class LapPriors:
     """Prior scales on the log-lap-time scale (0.01 = 1% of a lap)."""

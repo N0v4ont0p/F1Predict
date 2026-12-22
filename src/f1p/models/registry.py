@@ -97,6 +97,10 @@ def _challengers() -> list[Any]:
         from f1p.models.tfm import TFMRanker
 
         out += [TFMRanker(framing="pointwise"), TFMRanker(framing="pairwise")]
+    if importlib.util.find_spec("torch") is not None:  # plan FIELD_V2
+        from f1p.models.field_v2 import FieldV2, linear_only
+
+        out += [FieldV2(), linear_only()]
     return out
 
 

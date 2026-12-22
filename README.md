@@ -21,7 +21,7 @@ use every compute unit of an Apple M6.
 | `f1p.core.ids` | Canonical ids, `EventKey` (`2026-R05`), `SessionKey` (`2026-R05/quali`) |
 | `f1p.core.config` | Typed settings (`F1P_*` env vars), including the 24 GB unified-memory budget |
 | `f1p.sources` | Polite HTTP (per-host rate limits, `Retry-After`, immutable raw cache) and the F1DB release connector |
-| `f1p.lake` | DuckLake lake: 18 curated tables (1950 → today) with `observed_at`, snapshots and time travel, six data-quality gates, plus race pace, every race lap (2018+) and circuit geometry |
+| `f1p.lake` | DuckLake lake: 18 curated tables (1950 → today) with `observed_at`, snapshots and time travel, six data-quality gates, plus race pace, every race lap (1996+) and circuit geometry |
 | `f1p.eval` | Rolling-origin harness: contexts cut at each checkpoint's `as_of`, proper scores, calibration, paired bootstrap, baselines |
 | `f1p.models` | World model v1 (Gaussian-filtered Plackett–Luce ratings, cause-specific reliability, a linear combiner with stage-wise temperatures), the lap-level pace model, `quali_v1`, the season simulator with as-of projections, the lap-by-lap race simulator, LightGBM/CatBoost challengers and stacking |
 | `f1p.silicon` | Apple-silicon runtime: CPU clusters / GPU / Neural Engine discovery, QoS lanes, unified-memory ledger, MLX race sampler |
@@ -272,8 +272,8 @@ uv run f1p points 2021 --distance 0.03   # 2021 Belgian GP: half points
 uv run f1p data update                   # build the lake (≈30 s)
 uv run f1p data show results --event 2026-R17 --session race
 uv run f1p data weather --from 2000             # race weather (≈20 min, cached)
-uv run f1p data pace --from 2018                # clean-lap race pace (≈20 min, cached)
-uv run f1p data laps --from 2018                # every race lap with tyres (≈10 min, cached)
+uv run f1p data pace --from 2018                # clean-lap race pace, 1996 on (cached)
+uv run f1p data laps --from 2018                # every race lap, 1996 on (≈5 min, cached)
 uv run f1p data circuits                        # circuit geometry for the 3D pages
 just refresh                                    # after a race weekend: data → publish → site
 ```
