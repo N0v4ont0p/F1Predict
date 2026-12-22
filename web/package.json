@@ -17,7 +17,7 @@
     "@fontsource-variable/jetbrains-mono": "5.3.0",
     "@fontsource/titillium-web": "5.3.0",
     "motion": "14.2.0",
-    "next": "16.4.1",
+    "next": "16.4.5",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "three": "0.186.1"
