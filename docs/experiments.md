@@ -101,6 +101,21 @@ Readings:
 - In the race, after a third of the laps, the sequence model beats the running order and
   its pit-cycle adjustment on every metric.
 
+## `field_v2` and lap history from 1996 (select split, 2022–2023, 44 races)
+
+The plan, gates and full tables are in `docs/plan/FIELD_V2_PLAN.md`.
+
+| Checkpoint | Δ vs `world_v1` | Order / car | Winner log-loss |
+|---|---|---|---|
+| C1 | `field_v2` | +0.011 (−0.008…+0.030) | **+0.095 (+0.022…+0.163), worse** |
+| C4 | `field_v2` | +0.026 (−0.002…+0.055) | +0.001 (−0.118…+0.115) |
+
+- **Not adopted.** On tune (160 races) `field_v2` was better on order at both checkpoints
+  (C4 +0.048, +0.029…+0.068). On select the gain halved and C1 winner forecasts got worse.
+- The lap history from 1996 is kept. It improved `world_v1`'s order on tune (C1 +0.040, C4
+  +0.029, both significant), did not on select, and changes no 2026 P(win) by more than 0.8
+  percentage points.
+
 ## Tried and not adopted
 
 | Idea | Result | Why it was not adopted |
@@ -114,6 +129,9 @@ Readings:
 | Rain flattens the order (`world_v1_wet_temp`) | 1.586 / 1.244 (slightly worse) | Fitted effect unstable across seasons, even changing sign. Wet races are only about 10% of the sample, and before 2016 the C4 signal is just climatology |
 | Circuit affinity: team and driver gain vs season form at this track (`world_v1_aff`) | 1.587 / 1.242 | Finishing-position residuals at a circuit are mostly noise |
 | Race-time margins as Gaussian observations in the filter | Worse at every scale/noise tested, e.g. 2014+ prequential −6.6 at best | Log-strength is not linear in time gaps, and the order update already captures most of the information |
+| Wide feature table + set transformer (`field_v2`) | Order better on tune, C1 winner log-loss +0.095 on select | Failed its pre-registered gate |
+| TabICL v2 on the wide feature table | No weight in any tune pool beside a wide-feature model | Adds nothing the Plackett-Luce members lack |
+| The set transformer on the qualifying order | Worse than the `quali_v1` features at C1 and C2 on tune | — |
 
 ## Weather data quality
 

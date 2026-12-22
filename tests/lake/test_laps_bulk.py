@@ -17,6 +17,7 @@ from f1p.lake.laps import with_tyres
 from f1p.lake.pipeline import _fill
 from f1p.sources import jolpica_dump
 from f1p.sources.http import FetchError
+from f1p.sources.openf1 import Stint
 
 LAPS = 12
 PIT = 6  # car 1 stops at the end of lap 6
@@ -129,7 +130,7 @@ def test_openf1_tyres_replace_the_counted_stints(
     a = laps.filter(pl.col("driver_id") == "a").sort("lap")
     assert with_tyres(a, None).equals(a)
     # OpenF1 stints share the pit lap, which is run on the old set
-    stints = {"5": [(1, 4, "SOFT", 3), (4, LAPS, "HARD", 0)]}
+    stints: dict[str, list[Stint]] = {"5": [(1, 4, "SOFT", 3), (4, LAPS, "HARD", 0)]}
     out = with_tyres(a, stints)
     assert out.columns == a.columns
     assert out["compound"].to_list() == ["SOFT"] * 4 + ["HARD"] * (LAPS - 4)

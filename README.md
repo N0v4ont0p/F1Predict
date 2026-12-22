@@ -79,11 +79,14 @@ Rolling-origin backtest, 2014–2026 (269 races; filter hyperparameters fitted o
 | C4 | qualifying baseline | 1.930 | 0.082 | 0.163 | −1.658 | 0.079 |
 | — | uniform | 3.015 | 0.126 | 0.249 | −1.979 | — |
 
-**Lap pace.** Every Grand Prix lap since 2018 is in the lake (`laps`, 205k rows): lap time,
+**Lap pace.** Every Grand Prix lap since 1996 is in the lake (`laps`, 640k rows): lap time,
 running position, interval to the car ahead, stint, compound and tyre age, pit and
-safety-car flags. Live timing supplies the laps; its tyre feed is withheld for most
-seasons, so compounds come from OpenF1 for 2023 onwards. 2022 and a few races the archive
-does not serve come from Jolpica (on races both cover, the two agree to r = 0.9999).
+safety-car flags. The history comes from Jolpica's bulk database dump in one ~15 MB
+download (free, no key, non-commercial use, 14 days behind). From 2018 live timing supplies
+the laps where it is served (on races both cover, the two agree to r = 0.9999), and
+compounds come from OpenF1 for 2023 onwards.
+The pace model reads all of it; the simulators learn from 2018 on. (The table above predates the
+longer history: it used laps from 2018.)
 
 The **lap model** explains every clean lap of the last 24 races public at the checkpoint:
 
@@ -316,7 +319,7 @@ throttling. A failed step stops its pipeline.
 |---|---|
 | 0 | Reset and foundation ✅ |
 | 0.5 | M6 silicon runtime ✅: device discovery, QoS lanes, memory ledger, MLX GPU sampler, `f1p silicon bench` (sustained M6 baselines to record) |
-| 1 | Data platform: F1DB → DuckLake ✅; weather (Meteostat stations + F1 track feed + Open-Meteo forecasts) ✅; live-timing lap pace 2018+ ✅ (`f1p data pace`) |
+| 1 | Data platform: F1DB → DuckLake ✅; weather (Meteostat stations + F1 track feed + Open-Meteo forecasts) ✅; lap pace 1996+ ✅ (`f1p data pace`) |
 | 2 | Evaluation harness and baselines ✅ |
 | 3 | World model v1 (results era): ratings, reliability, combiner, live forecasts ✅ |
 | 4–7 | Lap-level pace model ✅, qualifying (C2) ✅, championship as-of ✅, lap-by-lap simulator ✅, challengers + stacking ✅ |
@@ -327,5 +330,5 @@ throttling. A failed step stops its pipeline.
 
 ## Licence
 
-MIT. Data sources carry their own terms (see plan §17); F1DB data is CC BY 4.0 — *Data from F1DB (https://github.com/f1db/f1db)*. Not affiliated with Formula 1, the FIA or
+MIT. Data sources carry their own terms (see plan §17); F1DB data is CC BY 4.0 — *Data from F1DB (https://github.com/f1db/f1db)*; lap times are from the Jolpica-F1 database dump (https://github.com/jolpica/jolpica-f1), for non-commercial use. Not affiliated with Formula 1, the FIA or
 any team.

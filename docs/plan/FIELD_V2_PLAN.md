@@ -1,7 +1,8 @@
 # Plan — the data and model rebuild (`field_v2`)
 
-> **Status:** gates fixed before any run on the select split. The holdout (2024–2026) has not
-> been touched. Results are in the last section.
+> **Outcome:** `field_v2` **failed its gate and is not adopted**; `world_v1` stays the published
+> model. The lap history from 1996 passed and is kept. The gates were committed before the
+> select run, and the holdout (2024–2026) has not been scored.
 
 ## Why
 
@@ -81,4 +82,44 @@ owner's decision, along with spending the holdout's one scoring on it.
 
 ## Results
 
-Not run yet.
+One run on select, 44 races. Positive order and negative log-loss/Brier are improvements.
+
+| Checkpoint | Model | Order | Winner | Podium Brier | Points Brier |
+|---|---|---|---|---|---|
+| C1 | `world_v1`, laps from 2018 | −1.6257 | **1.1559** | 0.0836 | 0.1717 |
+| C1 | `world_v1`, laps from 1996 | −1.6214 | 1.2113 | **0.0814** | 0.1734 |
+| C1 | `field_v2_linear` | −1.6182 | 1.2957 | 0.0830 | 0.1697 |
+| C1 | `field_v2` | **−1.6101** | 1.3065 | 0.0826 | **0.1693** |
+| C4 | `world_v1`, laps from 2018 | −1.5165 | **1.0040** | **0.0676** | 0.1598 |
+| C4 | `world_v1`, laps from 1996 | −1.5325 | 1.0674 | 0.0681 | 0.1632 |
+| C4 | `field_v2_linear` | −1.5269 | 1.0465 | 0.0712 | 0.1595 |
+| C4 | `field_v2` | **−1.5063** | 1.0685 | 0.0709 | **0.1585** |
+
+**D1 — lap history from 1996: passes as written, but the evidence is mixed.**
+
+- Order: +0.004 (−0.023…+0.031) at C1 and −0.016 (−0.038…+0.002) at C4.
+- Winner log-loss: +0.056 (−0.055…+0.161) at C1 and +0.063 (−0.007…+0.138) at C4.
+- Nothing the rule names is significantly worse, so it is kept. But three of the four point
+  estimates are worse, and C4 points Brier, which the rule did not name, is significantly
+  worse (+0.0033, +0.0011…+0.0055). The large gain on tune did not repeat.
+- It barely matters to current forecasts. `world_v1` trains on the eight seasons before, so
+  for 2026 both histories cover almost the same races: across the 46 forecasts of 2026 no
+  car's P(win) moves by more than 0.8 percentage points.
+
+**D2 — `field_v2`: fails.**
+
+| Condition | Result | |
+|---|---|---|
+| 1. C4 order better, CI excludes 0 | +0.026 (−0.002…+0.055) | ✗ |
+| 2. C1 order not worse | +0.011 (−0.008…+0.030) | ✓ |
+| 3. Winner log-loss ≤ +0.02 and not significantly worse | C1 **+0.095 (+0.022…+0.163)**; C4 +0.001 (−0.118…+0.115) | ✗ |
+| 4. Podium and points Brier not significantly worse | podium +0.001 / +0.003 (n.s.); points −0.004 / −0.005 | ✓ |
+
+- The wide features and the network help the *whole order* and the points places, and hurt the
+  *winner* at C1. The linear member alone has the same C1 winner loss (+0.084), so the cause is
+  the wide features, not the network.
+- The network does add order over the linear member at C4 (+0.021, +0.004…+0.040), at a small
+  winner cost (+0.022).
+- `field_v2` and `field_v2_linear` stay registered as challengers
+  (`f1p eval run --models world_v1,field_v2`). Select has now been used for this design; a
+  follow-up needs its own hypothesis and gates.
