@@ -97,6 +97,8 @@ export function WhyPanel({ forecast, top = 8 }: { forecast: CheckpointForecast; 
       </ul>
       <p className="mt-3 text-xs text-[var(--color-carbon-500)]">
         Log-strength relative to the field average; right of centre helps, left hurts.
+        {cars.some((c) => c.win_tilt != null) &&
+          " It sets the order; before the weekend a separate winner model sets the win odds."}
       </p>
     </section>
   );

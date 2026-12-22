@@ -1,7 +1,7 @@
 # Plan — a winner model for the pre-weekend forecast (`world_v1_win`)
 
-> **Status:** built (`world_v1_win`). **W1 and W2 passed.** W3, the holdout run, waits for the
-> owner's go-ahead. The published model is unchanged. The gates were committed before any run on
+> **Status:** adopted. **W1, W2 and W3 passed**, W3 narrowly. `world_v1_win` sets the published
+> C1 race forecast; C4 and qualifying are unchanged. The gates were committed before any run on
 > select. Results are in the last section.
 
 ## Why
@@ -112,3 +112,30 @@ except for favourite hits.
   than 16.
 - W3 pools select with the holdout, and select's gain is already in that sum. The holdout's own
   result is therefore reported beside the pooled one.
+
+### W3: the holdout, scored once (2026-12-22)
+
+| C1, change against `world_v1` | Holdout alone, 2024–2026 (71 races) | Select + holdout (115 races), the decision |
+|---|---|---|
+| Winner log-loss | 1.792 → 1.773, −0.019 (−0.070…+0.033) | 1.570 → 1.529, **−0.041 (−0.083…+0.003)** |
+| One-sided 95% bound | — | **−0.004** (must be below 0) |
+| Favourite wins | 31.0% → 26.8% (n.s.) | 46.1% → 43.5% (n.s.) |
+| Podium Brier | +0.0000 (n.s.) | −0.0000 (n.s.) |
+| Points Brier | −0.0000 (n.s.) | −0.0001 (n.s.) |
+
+- **W3 passes as written, narrowly.** The two-sided 95% interval still includes 0.
+- **Most of the pooled gain comes from select.** The holdout alone points the same way but is
+  not significant. By season: +0.006 in 2024, −0.012 in 2025, −0.052 in 2026.
+- **Expect about 0.02 on new races**, roughly 1% of the winner log-loss, not 0.041.
+- The favourite won 3 fewer of the 71 holdout races. That is within noise, but the model is not
+  a better picker of winners.
+
+### What adoption changes
+
+- `f1p model publish` and `f1p model forecast` use `world_v1_win` for the race at C1. When there
+  are too few past races to fit it, they use `world_v1`.
+- The What-if Lab gets each car's *win tilt*, log(published P(win) / `world_v1`'s P(win)). It
+  multiplies the odds it recomputes by that and reweights its sampled orders to match. CI checks
+  that the browser and Python agree.
+- Title projections and the race simulators still use `world_v1` or their own model. The gates
+  did not test the winner model there.

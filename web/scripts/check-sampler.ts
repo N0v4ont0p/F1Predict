@@ -11,6 +11,7 @@ interface Car {
   p_finish: number;
   position_probs: number[];
   log_strength?: number | null;
+  win_tilt?: number | null;
 }
 interface Fc {
   stage_scales?: number[] | null;
@@ -34,6 +35,7 @@ for (const id of ids.slice(-4)) {
       logStrength: fc.cars.map((c) => c.log_strength as number),
       pFinish: fc.cars.map((c) => c.p_finish),
       stageScales: fc.stage_scales ?? null,
+      winTilt: fc.cars.some((c) => c.win_tilt != null) ? fc.cars.map((c) => c.win_tilt ?? 0) : null,
       samples: 40_000,
       seed: 7,
     });
@@ -45,6 +47,21 @@ for (const id of ids.slice(-4)) {
       worst.win = Math.max(worst.win, Math.abs(c.p_win - (out.pWin[i] ?? 0)));
       worst.fin = Math.max(worst.fin, Math.abs(c.p_finish - (out.pFinish[i] ?? 0)));
     });
+    // a car taken out of the race cannot win, and the other cars share its odds
+    const favourite = fc.cars.reduce((b, c, i) => (c.p_win > (fc.cars[b]?.p_win ?? 0) ? i : b), 0);
+    const without = sample({
+      logStrength: fc.cars.map((c) => c.log_strength as number),
+      pFinish: fc.cars.map((c, i) => (i === favourite ? 0 : c.p_finish)),
+      stageScales: fc.stage_scales ?? null,
+      winTilt: fc.cars.some((c) => c.win_tilt != null) ? fc.cars.map((c) => c.win_tilt ?? 0) : null,
+      samples: 4_000,
+      seed: 7,
+    });
+    const total = without.pWin.reduce((a, b) => a + b, 0);
+    if (without.pWin[favourite] !== 0 || Math.abs(total - 1) > 1e-9) {
+      console.error(`${id} ${cp}: a car that is out still has win odds`);
+      process.exit(1);
+    }
     checked++;
     console.log(`${id} ${cp}: ok so far (max |Δ| position ${worst.pos.toFixed(4)})`);
   }

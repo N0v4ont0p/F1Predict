@@ -38,7 +38,9 @@ from f1p.eval.context import Tables, build_contexts, live_context, next_event
 from f1p.eval.forecast import Forecast
 from f1p.eval.metrics import reliability_table
 from f1p.models.quali_v1 import QualiV1, knockout_probs
+from f1p.models.registry import published_model
 from f1p.models.season import QUANTILES, SeasonOutlook, Standing, simulate_season
+from f1p.models.winner_head import WinnerHead
 from f1p.models.world_v1 import WorldV1
 
 SCHEMA_VERSION = 1
@@ -106,8 +108,8 @@ def forecast_payload(
     ctx: Any = None,
 ) -> dict[str, Any]:
     """Every car's forecast, plus what the What-if Lab needs to re-run it in the browser:
-    log-strengths, stage temperatures, the combiner and P(finish) weights, and (at C4) the
-    grid slots the grid weight applies to."""
+    log-strengths, stage temperatures, the combiner and P(finish) weights, the winner model's
+    tilt of P(win) (at C1), and (at C4) the grid slots the grid weight applies to."""
     p_finish = fc.p_finish if fc.p_finish is not None else np.ones(fc.n)
     grid = None
     if ctx is not None and ctx.checkpoint == "C4":
@@ -130,6 +132,7 @@ def forecast_payload(
                 "position_probs": [_r(p) for p in fc.position_probs[i]],
                 "why": {k: _r(v[i], 3) for k, v in (fc.components or {}).items()},
                 "log_strength": None if fc.log_strength is None else _r(fc.log_strength[i], 5),
+                "win_tilt": None if fc.win_tilt is None else _r(fc.win_tilt[i], 5),
                 "grid_rank": None if grid is None else int(grid[i]),
             }
         )
@@ -225,17 +228,24 @@ def _weather(tables: Tables, event_id: str) -> dict[str, Any]:
     return out
 
 
+def race_models(model: WorldV1, winner: WinnerHead, cp: str) -> list[Any]:
+    """The published race model at ``cp``, then the one to use when it cannot forecast (the
+    winner model needs enough past races)."""
+    published = published_model("race", cp)
+    return [winner, model] if published == winner.name else [model]
+
+
 def build_season(
-    tables: Tables, season: int, model: WorldV1, *, history_from: int
+    tables: Tables, season: int, model: WorldV1, winner: WinnerHead | None = None
 ) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
     """The season calendar and one payload per event."""
+    winner = winner or WinnerHead()
     look = Lookups.from_tables(tables)
     baselines = [m for m in default_baselines() if m.name in ("quali", "standings", "grid")]
     result = harness.run(
         tables,
-        [model, *baselines],
+        [winner, model, *baselines],
         seasons=(season, season),
-        history_from=history_from,
         keep_forecasts=True,
     )
     contexts = {
@@ -248,7 +258,6 @@ def build_season(
         tables,
         [qmodel, *qbase],
         seasons=(season, season),
-        history_from=history_from,
         keep_forecasts=True,
         target="quali",
     )
@@ -283,7 +292,10 @@ def build_season(
         }
         for cp in CHECKPOINTS:
             if status == "raced":
-                fc = result.forecasts.get((model.name, cp, eid))
+                found = (
+                    result.forecasts.get((m.name, cp, eid)) for m in race_models(model, winner, cp)
+                )
+                fc = next((f for f in found if f is not None), None)
                 ctx, _outcome = contexts[(eid, cp)]
                 if fc is None:
                     continue
@@ -292,12 +304,13 @@ def build_season(
                 )
                 payload["checkpoints"][cp]["as_of"] = ctx.as_of.isoformat()
                 payload["scores"][cp] = {
-                    m.name: _scores(result, m.name, cp, eid)
-                    for m in [model, *baselines]
-                    if (m.name, cp, eid) in result.forecasts
+                    name: _scores(result, name, cp, eid)
+                    for name in [fc.model, *(m.name for m in baselines)]
+                    if (name, cp, eid) in result.forecasts
                 }
             elif status == "next":
-                live = _live(tables, model, eid, cp, history_from)
+                tried = (_live(tables, m, eid, cp) for m in race_models(model, winner, cp))
+                live = next((x for x in tried if x is not None), None)
                 if live is not None:
                     fc, ctx = live
                     payload["checkpoints"][cp] = forecast_payload(
@@ -322,7 +335,7 @@ def build_season(
                     if (m.name, cp, eid) in qresult.forecasts
                 }
             elif status == "next":
-                live = _live(tables, qmodel, eid, cp, history_from, target="quali")
+                live = _live(tables, qmodel, eid, cp, target="quali")
                 if live is not None:
                     fc, qctx = live
                     quali["checkpoints"][cp] = quali_forecast_payload(
@@ -350,10 +363,9 @@ def _scores(result: harness.EvalResult, model: str, cp: str, eid: str) -> dict[s
 
 def _live(
     tables: Tables,
-    model: WorldV1,
+    model: harness.Forecaster,
     eid: str,
     cp: str,
-    history_from: int,
     *,
     target: str = "race",
 ) -> tuple[Forecast, Any] | None:
@@ -367,9 +379,7 @@ def _live(
         practice = ctx.known("practice").filter(pl.col("event_id") == eid)
         if practice.is_empty():
             return None  # no practice yet: a "C2" forecast would just be C1 again
-    fc, ctx = harness.forecast_event(
-        tables, model, eid, cp, history_seasons=ctx.season - history_from, target=target
-    )
+    fc, ctx = harness.forecast_event(tables, model, eid, cp, target=target)
     return (fc, ctx) if fc is not None else None
 
 
@@ -389,7 +399,7 @@ def _calendar_row(p: dict[str, Any]) -> dict[str, Any]:
         w = p["result"][0]
         row["winner"] = {"driver_id": w["driver_id"], "code": w["code"], "team": w["team"]}
         for cp in CHECKPOINTS:
-            s = p["scores"].get(cp, {}).get("world_v1")
+            s = p["scores"].get(cp, {}).get(p["checkpoints"].get(cp, {}).get("model"))
             if s:
                 row[f"winner_logloss_{cp}"] = s.get("winner_logloss")
                 cars = {c["driver_id"]: c for c in p["checkpoints"][cp]["cars"]}
@@ -654,12 +664,12 @@ def build_theatre(
     return out
 
 
-def build_model_card(
-    tables: Tables, model: WorldV1, *, seasons: tuple[int, int], history_from: int
-) -> dict[str, Any]:
-    """Leaderboard (with bootstrap CIs vs the best baseline) and reliability diagrams."""
+def build_model_card(tables: Tables, model: WorldV1, *, seasons: tuple[int, int]) -> dict[str, Any]:
+    """Leaderboard (with bootstrap CIs of the published model vs the best baseline) and
+    reliability diagrams."""
     baselines = default_baselines()
-    result = harness.run(tables, [model, *baselines], seasons=seasons, history_from=history_from)
+    winner = WinnerHead()
+    result = harness.run(tables, [winner, model, *baselines], seasons=seasons)
     summary = result.summary()
     board = []
     for row in summary.iter_rows(named=True):
@@ -669,11 +679,16 @@ def build_model_card(
             entry["ece_top3"] = _r(row["ece_top3"])
         board.append(entry)
     reference = {"C1": "standings", "C4": "quali"}
+    scored = {(name, cp) for name, cp, _ in result.calibration}
+    published = {
+        cp: next(m.name for m in race_models(model, winner, cp) if (m.name, cp) in scored)
+        for cp in reference
+    }
     comparisons = {}
     for cp, ref in reference.items():
         comparisons[cp] = {}
         for m in METRICS:
-            c = result.compare(model.name, ref, cp, m)
+            c = result.compare(published[cp], ref, cp, m)
             comparisons[cp][m] = {
                 "reference": ref,
                 "mean_diff": _r(c.mean_diff),
@@ -683,7 +698,7 @@ def build_model_card(
             }
     reliability = {}
     for (name, cp, k), (p, y) in result.calibration.items():
-        if name == model.name:
+        if name == published.get(cp):
             reliability[f"{cp}_top{k}"] = [
                 {"predicted": _r(a), "observed": _r(b), "count": n}
                 for a, b, n in reliability_table(p, y)
@@ -701,6 +716,7 @@ def build_model_card(
                 }
     return {
         "model": model.name,
+        "published": published,
         "seasons": list(seasons),
         "leaderboard": board,
         "comparisons": comparisons,
@@ -727,7 +743,7 @@ def publish(
         "lake_snapshot": snapshot,
     }
     model = WorldV1()
-    index, events = build_season(tables, season, model, history_from=season - history_seasons)
+    index, events = build_season(tables, season, model)
     written = []
 
     def write(rel: str, payload: dict[str, Any]) -> None:
@@ -759,7 +775,6 @@ def publish(
             tables,
             WorldV1(),
             seasons=(leaderboard_from, season),
-            history_from=leaderboard_from - history_seasons,
         )
         write("model.json", card)
     return written

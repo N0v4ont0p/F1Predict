@@ -42,7 +42,7 @@ def forecast(
     ] = "C1",
     target: Annotated[str, typer.Option(help="race or quali")] = "race",
     model: Annotated[
-        str | None, typer.Option(help="Model name (default: world_v1 / quali_v1)")
+        str | None, typer.Option(help="Model name (default: the published model)")
     ] = None,
     as_json: Annotated[bool, typer.Option("--json", help="Print JSON instead of a table")] = False,
 ) -> None:
@@ -51,6 +51,7 @@ def forecast(
     from f1p.cli.eval import available_models
     from f1p.eval.context import TARGET_CHECKPOINTS, next_event
     from f1p.eval.harness import forecast_event
+    from f1p.models.registry import published_model
 
     if target not in TARGET_CHECKPOINTS:
         console.print(f"[red]unknown target {target!r}[/red]; choose race or quali")
@@ -59,7 +60,8 @@ def forecast(
         allowed = ", ".join(TARGET_CHECKPOINTS[target])
         console.print(f"[red]{target} forecasts are made at {allowed}[/red]")
         raise typer.Exit(code=1)
-    model = model or ("quali_v1" if target == "quali" else "world_v1")
+    default = model is None
+    model = model or published_model(target, checkpoint)
     tables = _tables()
     event_id = event or next_event(tables)
     if event_id is None:
@@ -70,6 +72,9 @@ def forecast(
         console.print(f"[red]unknown model {model!r}[/red]; available: {', '.join(catalogue)}")
         raise typer.Exit(code=1)
     fc, ctx = forecast_event(tables, catalogue[model], event_id, checkpoint, target=target)
+    if fc is None and default and model == "world_v1_win":
+        model = "world_v1"  # too little history to fit the winner model
+        fc, ctx = forecast_event(tables, catalogue[model], event_id, checkpoint, target=target)
     if fc is None:
         console.print(f"[red]{model} cannot forecast {event_id} at {checkpoint}.[/red]")
         raise typer.Exit(code=1)

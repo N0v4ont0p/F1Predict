@@ -5,6 +5,7 @@ export const metadata = { title: "Model Lab" };
 
 const NAMES: Record<string, string> = {
   world_v1: "f1predict world model v1",
+  world_v1_win: "f1predict with the winner model",
   world_v1_plain: "— one temperature",
   world_v1_noret: "— no retirement model",
   world_v1_nolap: "— no lap pace",
@@ -45,8 +46,9 @@ export default function ModelLab() {
         <h1 className="font-display text-4xl font-bold">Model Lab</h1>
         <p className="mt-2 max-w-3xl text-sm text-[var(--color-carbon-300)]">
           Every race is forecast with only the data public at the checkpoint, then scored. Nothing
-          the model sees was unknowable at the time; hyperparameters were fitted on races before the
-          evaluation window.
+          the model sees was unknowable at the time. The world model&apos;s hyperparameters were
+          fitted on races before 2014; the winner model&apos;s design was chosen on 2006–2021, so
+          its gain here is partly optimistic.
         </p>
       </header>
 
@@ -88,7 +90,7 @@ export default function ModelLab() {
                   <tr
                     key={r.model}
                     className={
-                      r.model === m.model
+                      r.model === (m.published?.[cp] ?? m.model)
                         ? "bg-[color-mix(in_oklch,var(--color-signal)_8%,transparent)]"
                         : ""
                     }

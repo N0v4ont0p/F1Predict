@@ -168,6 +168,9 @@ class Forecast:
     stage_scales: FloatArray | None = None  # stage-wise temperatures for the first places
     # additive parts of log_strength by signal (e.g. rating / grid / quali), for "why?" views
     components: dict[str, FloatArray] | None = None
+    # log(P(win) / the order model's own P(win)) when another model set P(win): what the
+    # What-if Lab needs to re-run the forecast from the log-strengths
+    win_tilt: FloatArray | None = None
 
     def __post_init__(self) -> None:
         n = len(self.drivers)
@@ -243,10 +246,12 @@ class Forecast:
                 else pl_win_probabilities(first)
             )
         if win_probs is None:
-            matrix = position_matrix(orders, len(drivers))
+            matrix, tilt = position_matrix(orders, len(drivers)), None
         else:
+            own = pl_win_probabilities(ls) if win is None else win
             win = np.asarray(win_probs, dtype=np.float64)
             win = win / win.sum()
+            tilt = np.log(np.maximum(win, 1e-12) / np.maximum(own, 1e-12))
             matrix = reweighted_position_matrix(orders, win)
         return cls(
             event_id,
@@ -260,4 +265,5 @@ class Forecast:
             pf,
             ss,
             components,
+            tilt,
         )

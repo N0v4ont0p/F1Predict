@@ -13,6 +13,7 @@ from f1p.eval.forecast import (
     reweighted_position_matrix,
 )
 from f1p.lake.curate_f1db import Curated
+from f1p.models.registry import published_model
 from f1p.models.winner_head import WinnerHead, fit_winner_logit
 from f1p.models.world_v1 import WorldV1
 
@@ -94,3 +95,30 @@ def test_fits_on_earlier_seasons_only(curated: Curated) -> None:
     assert again is not None
     np.testing.assert_array_equal(want.p_win, again.p_win)
     assert WinnerHead().forecast(ctx, sig, []) is None
+
+
+def test_the_tilt_recovers_the_published_odds() -> None:
+    """The What-if Lab multiplies the order model's P(win) by exp(tilt)."""
+    ls = np.array([1.5, 1.0, 0.2, -0.4, -1.0])
+    kwargs = {"p_finish": np.full(5, 0.9), "stage_scales": np.array([1.4, 1.1]), "seed": 3}
+    base = Forecast.from_log_strength("e", "C1", "m", tuple("abcde"), ls, **kwargs)
+    assert base.win_tilt is None
+    target = np.array([0.3, 0.4, 0.15, 0.1, 0.05])
+    fc = Forecast.from_log_strength("e", "C1", "m", tuple("abcde"), ls, win_probs=target, **kwargs)
+    assert fc.win_tilt is not None
+    p = base.p_win * np.exp(fc.win_tilt)
+    np.testing.assert_allclose(p / p.sum(), target, atol=1e-9)
+
+
+def test_history_covers_the_training_window(curated: Curated) -> None:
+    assert harness.history_reach(WinnerHead()) == 16
+    assert harness.history_reach(WorldV1()) == 8
+    assert harness.EventForecaster(curated.tables, WinnerHead(), "C1").history_seasons == 16
+    fixed = harness.EventForecaster(curated.tables, WinnerHead(), "C1", history_seasons=3)
+    assert fixed.history_seasons == 3
+
+
+def test_published_models() -> None:
+    assert published_model("race", "C1") == "world_v1_win"
+    assert published_model("race", "C4") == "world_v1"
+    assert published_model("quali", "C1") == published_model("quali", "C2") == "quali_v1"

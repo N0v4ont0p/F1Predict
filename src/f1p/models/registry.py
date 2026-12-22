@@ -5,6 +5,14 @@ from __future__ import annotations
 from typing import Any
 
 
+def published_model(target: str, checkpoint: str) -> str:
+    """The model whose forecast is published for ``target`` at ``checkpoint``. Before the
+    weekend the winner model sets P(win) (adopted after gate W3 of plan WINNER_HEAD)."""
+    if target == "quali":
+        return "quali_v1"
+    return "world_v1_win" if checkpoint == "C1" else "world_v1"
+
+
 def registered_models() -> dict[str, Any]:
     from f1p.models.in_race import pit_cycle_baseline
     from f1p.models.quali_v1 import QUALI_FEATURES, QualiV1

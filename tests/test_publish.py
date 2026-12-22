@@ -7,6 +7,8 @@ import pytest
 
 from f1p import publish
 from f1p.lake.curate_f1db import Curated
+from f1p.models.winner_head import WinnerHead
+from f1p.models.world_v1 import WorldV1
 
 
 @pytest.fixture(scope="module")
@@ -55,6 +57,31 @@ def test_raced_event_has_forecasts_result_and_scores(marts: Path) -> None:
     assert abs(sum(c["why"]["rating"] for c in cars)) < 0.05
     assert ev["result"][0]["position"] == 1
     assert {"world_v1", "quali"} <= set(ev["scores"]["C4"])
+
+
+def test_the_winner_model_is_published_before_the_weekend_only(curated: Curated) -> None:
+    index, events = publish.build_season(curated.tables, 2026, WorldV1(), WinnerHead(min_races=5))
+    for event in ("2026-R17", "2026-R18"):  # raced, and next
+        c1 = events[event]["checkpoints"]["C1"]
+        assert c1["model"] == "world_v1_win"
+        for c in c1["cars"]:
+            assert c["win_tilt"] is not None
+            assert c["position_probs"][0] == pytest.approx(c["p_win"], abs=2e-4)
+    raced = events["2026-R17"]
+    assert raced["checkpoints"]["C4"]["model"] == "world_v1"
+    assert all(c["win_tilt"] is None for c in raced["checkpoints"]["C4"]["cars"])
+    assert set(raced["scores"]["C1"]) >= {"world_v1_win", "standings"}
+    row = index["events"][16]
+    assert row["winner_logloss_C1"] == raced["scores"]["C1"]["world_v1_win"]["winner_logloss"]
+
+
+def test_without_enough_history_world_v1_is_published(marts: Path) -> None:
+    """The fixture has fewer past races than the winner model asks for."""
+    for event in ("2026-R17", "2026-R18"):
+        c1 = _load(marts / "events" / f"{event}.json")["checkpoints"]["C1"]
+        assert c1["model"] == "world_v1"
+        assert all(c["win_tilt"] is None for c in c1["cars"])
+    assert "winner_logloss_C1" in _load(marts / "index.json")["events"][16]
 
 
 def test_next_event_only_has_checkpoints_whose_information_exists(marts: Path) -> None:
