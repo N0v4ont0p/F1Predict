@@ -116,6 +116,15 @@ The plan, gates and full tables are in `docs/plan/FIELD_V2_PLAN.md`.
   +0.029, both significant), did not on select, and changes no 2026 P(win) by more than 0.8
   percentage points.
 
+## `world_v1_win`: a winner-only model at C1 (not yet scored on the holdout)
+
+The plan and gates are in `docs/plan/WINNER_HEAD_PLAN.md`. Winner log-loss against `world_v1`:
+
+- Tune and earlier, 2006–2021 (307 races): −0.034 (−0.054…−0.013).
+- Select, 2022–2023 (44 races): −0.075 (−0.148…+0.003).
+
+It passed its first two gates and is not published. The last gate uses the holdout.
+
 ## Tried and not adopted
 
 | Idea | Result | Why it was not adopted |

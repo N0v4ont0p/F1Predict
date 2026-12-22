@@ -1,6 +1,8 @@
 # Plan — a winner model for the pre-weekend forecast (`world_v1_win`)
 
-> **Status:** planned, not built. Gates fixed before any run on select or the holdout.
+> **Status:** built (`world_v1_win`). **W1 and W2 passed.** W3, the holdout run, waits for the
+> owner's go-ahead. The published model is unchanged. The gates were committed before any run on
+> select. Results are in the last section.
 
 ## Why
 
@@ -88,3 +90,25 @@ which is another reason W2 is only a safety check.
 2. Run W1.
 3. Commit, then run W2 once.
 4. Report, and ask before W3.
+
+## Results
+
+Real forecasts, C1, change against `world_v1` (paired bootstrap, 95% CI). Negative is better,
+except for favourite hits.
+
+| | W1: 2006–2021 (307 races) | W2: 2022–2023 (44 races) |
+|---|---|---|
+| Winner log-loss | 1.734 → 1.700, **−0.034 (−0.054…−0.013)** | 1.211 → 1.136, −0.075 (−0.148…+0.003) |
+| Favourite wins | 39.4% → 37.8% (n.s.) | 70.5% → 70.5% |
+| Podium Brier | −0.0002 (−0.0004…−0.0000) | −0.0001 (−0.0008…+0.0005) |
+| Points Brier | −0.0001 (−0.0001…−0.0000) | −0.0002 (−0.0003…−0.0000) |
+
+- **W1 passes** (0.034 against the 0.02 required). By block: −0.029 (−0.058…+0.001) on
+  2006–2013 and −0.039 (−0.066…−0.009) on 2014–2021.
+- **W2 passes:** better on average, and neither Brier score is worse.
+- **What improves is the odds, not the pick.** The favourite does not win more often.
+- The full-order score is identical by construction.
+- W1 starts its history in 1998, like the planning figures, so the first seasons train on fewer
+  than 16.
+- W3 pools select with the holdout, and select's gain is already in that sum. The holdout's own
+  result is therefore reported beside the pooled one.
