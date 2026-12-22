@@ -107,6 +107,23 @@ def position_matrix(orders: NDArray[np.intp], n: int) -> FloatArray:
     return counts / orders.shape[0]
 
 
+def reweighted_position_matrix(orders: NDArray[np.intp], win_probs: FloatArray) -> FloatArray:
+    """:func:`position_matrix` with the sampled orders weighted so that P(P1) is exactly
+    ``win_probs``. Given the winner, the rest of the order keeps its sampled distribution. A
+    car that never won a sample is given its share by moving it to the front of all of them."""
+    s, n = orders.shape
+    wins = np.bincount(orders[:, 0], minlength=n)
+    seen = wins > 0
+    weight = np.where(seen, win_probs / np.maximum(wins, 1), 0.0)[orders[:, 0]]
+    cells = orders * n + np.arange(n)
+    out = np.bincount(cells.ravel(), weights=np.repeat(weight, n), minlength=n * n).reshape(n, n)
+    for i in np.flatnonzero(~seen & (win_probs > 0)):
+        others = orders[orders != i].reshape(s, n - 1)
+        front = np.column_stack([np.full(s, i), others])
+        out += win_probs[i] * position_matrix(front, n)
+    return out
+
+
 def pl_win_probabilities(log_strength: FloatArray) -> FloatArray:
     """Exact P(win) under Plackett-Luce: softmax of the log-strengths."""
     z = log_strength - log_strength.max()
@@ -195,10 +212,12 @@ class Forecast:
         p_finish: FloatArray | None = None,
         stage_scales: FloatArray | None = None,
         components: dict[str, FloatArray] | None = None,
+        win_probs: FloatArray | None = None,
     ) -> Forecast:
         """Plackett-Luce forecast. With ``p_finish`` each car may also retire (classified cars
         are ordered, retirements fill the slots behind them); with ``stage_scales`` the first
-        places use their own temperatures (see :func:`sample_orders`)."""
+        places use their own temperatures (see :func:`sample_orders`). ``win_probs`` replaces
+        P(win) with another model's, keeping this one's order behind the winner."""
         if seed is None:
             seed = stable_seed(event_id, checkpoint, model)
         rng = np.random.default_rng(seed)
@@ -223,12 +242,18 @@ class Forecast:
                 if pf is not None
                 else pl_win_probabilities(first)
             )
+        if win_probs is None:
+            matrix = position_matrix(orders, len(drivers))
+        else:
+            win = np.asarray(win_probs, dtype=np.float64)
+            win = win / win.sum()
+            matrix = reweighted_position_matrix(orders, win)
         return cls(
             event_id,
             checkpoint,
             model,
             drivers,
-            position_matrix(orders, len(drivers)),
+            matrix,
             ls,
             meta or {},
             win,
